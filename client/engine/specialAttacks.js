@@ -153,10 +153,10 @@ function normalizeOptionalItemId(itemId) {
     return getCanonicalEquipmentId(itemId);
   }
 }
-function previewInstantSpecial(weapon, specialAttack, multiplier, encounter, prayerState) {
+function previewInstantSpecial(weapon, specialAttack, multiplier, encounter, prayerState, poisonState) {
   const spec = weapon === undefined ? undefined : getSpecialAttackDefinition(weapon);
   const effect = spec?.instantEffect;
-  if (effect !== "powerOfDeath" && effect !== "tumekensLight") return null;
+  if (effect !== "powerOfDeath" && effect !== "tumekensLight" && effect !== "virulence") return null;
   const costsPrayer = effect === "tumekensLight";
   const cost = Math.max(0, (spec.energyCost ?? 100) * multiplier);
   let message;
@@ -164,9 +164,11 @@ function previewInstantSpecial(weapon, specialAttack, multiplier, encounter, pra
     message = "This special attack can only be used within the Tombs of Amascut.";
   } else if (costsPrayer && prayerState.points < 50) {
     message = "You need at least 50 Prayer points to use this special attack.";
+  } else if (effect === "virulence" && (!poisonState || poisonState.poisonVarp <= 0)) {
+    message = "You can only use this special attack whilst you are poisoned.";
   }
   const remaining = message ? null : spendSpecialAttackEnergy(specialAttack, costsPrayer ? cost : Math.floor(cost));
-  if (!remaining && costsPrayer && !message) message = "You don't have enough power left.";
+  if (!remaining && (costsPrayer || effect === "virulence") && !message) message = "You don't have enough power left.";
   return {
     effect,
     activated: remaining !== null,
@@ -176,7 +178,7 @@ function previewInstantSpecial(weapon, specialAttack, multiplier, encounter, pra
   };
 }
 function activateInstantSpecial(engine, player, tick, multiplier) {
-  const result = previewInstantSpecial(player.equipment.weapon, player.specialAttack, multiplier, engine.encounter, player.prayerState);
+  const result = previewInstantSpecial(player.equipment.weapon, player.specialAttack, multiplier, engine.encounter, player.prayerState, player.poisonState);
   if (!result) return false;
   player.isSpecialAttackActive = false;
   engine.tickEvents.setCurrentTick(tick);
@@ -187,6 +189,17 @@ function activateInstantSpecial(engine, player, tick, multiplier) {
   player.specialAttack = result.specialAttack;
   if (result.effect === "powerOfDeath") {
     player.powerOfDeathUntilTick = tick + 100;
+    return true;
+  }
+  if (result.effect === "virulence") {
+    // WIKI (Noxious halberd, Venom): cures poison/venom with no immunity; minimum hit equals the next cured damage tick (venom 6..20, poison ceil(severity / 5)).
+    const curedDamage = player.poisonState.poisonVarp >= 1000000
+      ? Math.min((player.poisonState.poisonVarp - 999997) * 2, 20)
+      : getPoisonDamage(player.poisonState.poisonVarp);
+    player.virulenceMinimumHit = curedDamage;
+    player.poisonState = createPoisonState();
+    engine.tickEvents.emit({type: "player_special_animation", sequenceId: 11514}); // OBS/CACHE: human_halberd_virulence_02
+    engine.tickEvents.emit({type: "player_graphic_applied", spotAnimId: 2930}); // OBS/CACHE: vfx_noxious_halberd_spec
     return true;
   }
   player.prayerState = result.prayerState;

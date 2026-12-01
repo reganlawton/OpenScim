@@ -73,6 +73,7 @@ var specialAttackDefinitionByWeaponId = {
   27679: accursedSceptreSpecial,
   27676: accursedSceptreSpecial,
   27291: { energyCost: 75, instantEffect: "tumekensLight" },
+  29796: { energyCost: 50, instantEffect: "virulence" }, // WIKI (Noxious halberd): Virulence costs 50% special attack energy.
   11791: {
     energyCost: 100,
     instantEffect: "powerOfDeath",
@@ -469,15 +470,18 @@ var specialAttackDefinitionByWeaponId = {
     defenceStyle: "melee_slash",
     energyCost: 30,
     animationId: 1203,
+    graphicId: 282, // CACHE/WIKI (Dragon halberd): Sweep spotanim.
   },
   23987: {
     defenceStyle: "melee_slash",
     energyCost: 30,
     animationId: 1203,
+    graphicId: 282, // CACHE/WIKI (Crystal halberd): Sweep spotanim.
   },
   23986: {
     defenceStyle: "melee_slash",
     animationId: 1203,
+    graphicId: 282, // CACHE/WIKI (Crystal halberd): Sweep spotanim.
   },
   1249: {
     energyCost: 25,

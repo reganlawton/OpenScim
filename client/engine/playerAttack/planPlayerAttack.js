@@ -128,6 +128,11 @@ function planPlayerAttack(attackInput, consumeGuaranteedMaximum, forceGuaranteed
   // The encounter's two rules are told the attack's style ("melee", "range",
   // "magic") and its target: the Leviathan's depend on both.
   const attack = { style, target: attackInput.target };
+  // WIKI (Noxious halberd): Virulence sets the minimum hit of the next accurate halberd melee attack.
+  const virulenceMinimum =
+    style === "melee" && attackInput.player.equipment?.weapon === 29796
+      ? attackInput.player.virulenceMinimumHit
+      : undefined;
   return applyGuaranteedHitOverrides(scaledAttackPlan, {
     guaranteedAccuracy:
       true === attackInput.target.formulaStats?.alwaysAccuratePlayerHit ||
@@ -136,9 +141,14 @@ function planPlayerAttack(attackInput, consumeGuaranteedMaximum, forceGuaranteed
         true === attackInput.encounterRules?.playerAlwaysAccurate?.(encounterContext, attack)),
     guaranteedMaximum: guaranteedMaximum,
     ...(playerMinimumHit === undefined || encounterContext === undefined
-      ? {}
+      ? virulenceMinimum !== undefined
+        ? { minimumDamage: (maximumRolledDamage) => Math.min(virulenceMinimum, maximumRolledDamage || scaledAttackPlan.diagnostics.profileMaxHit) }
+        : {}
       : {
-          minimumDamage: (maximumRolledDamage) => playerMinimumHit(maximumRolledDamage, encounterContext, attack),
+          minimumDamage: (maximumRolledDamage) =>
+            virulenceMinimum !== undefined
+              ? Math.max(Math.min(virulenceMinimum, maximumRolledDamage || scaledAttackPlan.diagnostics.profileMaxHit), playerMinimumHit(maximumRolledDamage, encounterContext, attack))
+              : playerMinimumHit(maximumRolledDamage, encounterContext, attack),
         }),
   });
 }

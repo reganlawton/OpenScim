@@ -3213,6 +3213,7 @@ var SimulationEngine = class {
               ) ?? 1,
               this.encounter,
               playerState.prayerState,
+              player.poisonState,
             );
             if (instantSpecial !== null) {
               specialAttackActive = false;
@@ -3880,6 +3881,9 @@ var SimulationEngine = class {
       this.recalculateEquipmentStats();
       if (player.equipment.weapon !== weapon) {
         player.isSpecialAttackActive = false;
+        if (player.virulenceMinimumHit !== undefined) {
+          delete player.virulenceMinimumHit;
+        }
         this.syncSelectedAttackStyle();
       }
       if (!("equip" !== inputOp.type) || !("equip_ammo" !== inputOp.type)) {

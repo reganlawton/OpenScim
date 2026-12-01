@@ -1353,6 +1353,14 @@ function performPlayerAutoAttack(player, deps) {
       landed: primaryOutcome.hits[0]?.accurate === true,
     });
   }
+  if (
+    player.virulenceMinimumHit !== undefined &&
+    finalStyle === "melee" &&
+    player.equipment.weapon === 29796 &&
+    primaryOutcome.hits[0]?.accurate === true
+  ) {
+    delete player.virulenceMinimumHit;
+  }
   const onLaunchEffects = isSpecialAttack ? specialAttackDef?.onFireEffects : undefined;
   launchPlayerAttack({
     player: player,
