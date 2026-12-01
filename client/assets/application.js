@@ -1483,6 +1483,8 @@ var SOUND_NAMES = {
   1316: "Soulreaper Axe Smash",
   7019: "Soulreaper Axe Spec",
   2520: "Dragon Warhammer Spec",
+  2533: "Dragon Halberd Spec", // CACHE/WIKI: Halberd Sweep special sound
+  9403: "Noxious Halberd Spec", // CACHE/WIKI: Noxious halberd Virulence special sound
   2232: "Equip Axe",
   2233: "Equip Warhammer",
   9365: "Osmumten's Fang Spec (frame 8)",
@@ -1509,7 +1511,7 @@ var hle = [
   595, 596, 597, 598, 599, 600, 608, 609, 610, 800, 899, 900, 1021, 1095, 1309,
   1316, 1321, 1352, 1460, 1641, 1644, 1930, 2232, 2233, 2236, 2238, 2239, 2240,
   2242, 2247, 2379, 2393, 2401, 2497, 2498, 2500, 2501, 2508, 2509, 2517, 2520,
-  2522, 2524, 2548, 2549, 2555, 2556, 2562, 2567, 2582, 2607, 2663, 2665, 2669,
+  2522, 2524, 2533, 2548, 2549, 2555, 2556, 2562, 2567, 2582, 2607, 2663, 2665, 2669,
   2670, 2672, 2675, 2676, 2677, 2678, 2679, 2680, 2681, 2685, 2692, 2695, 2696,
   2699, 2700, 2713, 2715, 2720, 3403, 3454, 3528, 3825, 3846, 3847, 3869, 3892,
   4138, 4139, 4140, 4141, 4195, 4952, 4955, 4997, 5000, 5015, 5027, 5034, 5035,
@@ -1521,7 +1523,7 @@ var hle = [
   8253, 8261, 8266, 8271, 8274, 8275, 8277, 8278, 8281, 8283, 8284, 8286, 8289,
   8290, 8293, 8296, 8298, 8304, 8305, 8308, 8317, 8322, 8324, 8327, 8329, 8334,
   8337, 8984, 9315, 9316, 9319, 9320, 9321, 9325, 9326, 9327, 9328, 9335, 9365,
-  9366, 9367, 10046, 10100, 10194, 10212, 10213, 10216, 10217, 10221, 10223,
+  9366, 9367, 9403, 10046, 10100, 10194, 10212, 10213, 10216, 10217, 10221, 10223,
   10230, 10232, 10234, 10238, 10239, 10240, 10242, 10243, 10245, 10247, 10248,
   10249, 10250, 10251, 10252, 10253, 10254, 10255, 10258, 10261, 10263, 10267,
   10268, 10269, 10272, 10275, 10277, 10311, 10313, 10318, 10319, 10322, 10325,
@@ -7809,7 +7811,6 @@ var WEAPON_VERIFICATION_LIMITATIONS = {
     "Ricochet Salve and flat armour exceptions not modeled.",
   ],
   29796: [
-    "Special attack needs poison; not simulated.",
     "Venom passive not simulated.",
   ],
   // Seercull: its special (Soulshot) is the engine's, drawn with the weapon table's graphics; no recording of it was compared.
@@ -37815,6 +37816,7 @@ var Jve = [
 var Zve = [9325, 9326];
 var Xve = Rve(28338);
 var Qve = Rve(13576);
+var SWEEP_HALBERDS = Rve(3204, 23987, 24125);
 var ewe = Rve(26219);
 var twe = Rve(11905, 11907, 22288, 12899, 22292);
 var nwe = Rve(13652, 20784);
@@ -38086,6 +38088,9 @@ function vwe(h2) {
       if (Qve.has(h6)) {
         return 2520;
       }
+      if (SWEEP_HALBERDS.has(h6)) {
+        return 2533;
+      }
       if (ewe.has(h6)) {
         return null;
       }
@@ -38216,6 +38221,7 @@ var coreAudioRules = {
       ...Zve,
       7019,
       2520,
+      2533,
       1460,
       ...Object.values(STYLE_ATTACK_SOUNDS).flatMap((h2) =>
         Object.values(h2).filter((h3) => typeof h3 == "number"),
@@ -38355,11 +38361,13 @@ var coreAudioRules = {
         return cr(6847);
       } else if (spotAnimId3 === spotAnimIds.VFX_PLAYER_REDEMPTION) {
         return cr(2681);
+      } else if (2930 === spotAnimId3) {
+        return cr(9403);
       } else {
         return cC;
       }
     },
-    preloadIds: [6847, 2681],
+    preloadIds: [6847, 2681, 9403],
   },
   npc_graphic_applied: {
     resolve: (h2) =>
