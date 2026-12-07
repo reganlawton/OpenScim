@@ -65,7 +65,7 @@ const renderConfig = {
     npcTypeId: zulrahNpcIds.serpentine,
     basePosition: zulrahCenterStart,
     size: 5,
-    deathSeqId: zulrahSeqIds.submerge,
+    deathSeqId: zulrahSeqIds.death,
   },
   createSceneObjectController: cloudScene,
   spotAnimIds: [
@@ -80,32 +80,36 @@ const renderConfig = {
     {
       npcTypeId: zulrahNpcIds.serpentine,
       attackClips: zulrahClips,
-      deathSeqId: zulrahSeqIds.submerge,
+      deathSeqId: zulrahSeqIds.death,
       bossDeathAnimationEnabled: true,
     },
     {
       npcTypeId: zulrahNpcIds.magma,
       attackClips: zulrahClips,
-      deathSeqId: zulrahSeqIds.submerge,
+      deathSeqId: zulrahSeqIds.death,
       bossDeathAnimationEnabled: true,
     },
     {
       npcTypeId: zulrahNpcIds.tanzanite,
       attackClips: zulrahClips,
-      deathSeqId: zulrahSeqIds.submerge,
+      deathSeqId: zulrahSeqIds.death,
       bossDeathAnimationEnabled: true,
     },
     {
       npcTypeId: zulrahNpcIds.snakelingMelee,
-      idleSeqId: 2405,
-      attackClips: { attack: 2408, spawn: 2413 },
-      deathSeqId: 2407,
+      idleSeqId: 1721, // CACHE/OBS: Snakeling idle (Zulrah_10, Zulrah_11).
+      walkSeqId: 2405, // CACHE/OBS: Snakeling walk/slither (Zulrah_1, Zulrah_11).
+      spawnSeqId: 2413, // CACHE: Snakeling hatch/spawn.
+      attackClips: { attack: 1741, spawn: 2413 }, // OBS: 1741 snakeling attack (Zulrah_1, Zulrah_11, Zulrah_15).
+      deathSeqId: 2408, // OBS: 2408 snakeling death (Zulrah_1, Zulrah_8, Zulrah_10, Zulrah_15).
     },
     {
       npcTypeId: zulrahNpcIds.snakelingMagic,
-      idleSeqId: 2405,
-      attackClips: { attack: 2414, magicAttack: 2414, spawn: 2413 },
-      deathSeqId: 2407,
+      idleSeqId: 1721, // CACHE/OBS: Snakeling idle (Zulrah_10, Zulrah_11).
+      walkSeqId: 2405, // CACHE/OBS: Snakeling walk/slither (Zulrah_1, Zulrah_11).
+      spawnSeqId: 2413, // CACHE: Snakeling hatch/spawn.
+      attackClips: { attack: 1741, magicAttack: 1741, spawn: 2413 }, // OBS: 1741 snakeling attack (Zulrah_1, Zulrah_8, Zulrah_11).
+      deathSeqId: 2408, // OBS: 2408 snakeling death (Zulrah_1, Zulrah_8, Zulrah_10, Zulrah_15).
     },
   ],
 };
@@ -305,7 +309,10 @@ export const zulrahPresentation = (BaseScene) => ({
       }
 
       getEncounterAttackTriggers(state, tick = state.currentTick) {
-        const result = super.getEncounterAttackTriggers(state, tick);
+        const bossId = this.getNpcRenderInstanceId(zulrahActorId);
+        // Boss clips are driven directly from the encounter clock below; drop
+        // duplicate inferno_visual boss cues so PA() does not fight them.
+        const result = super.getEncounterAttackTriggers(state, tick).filter((entry) => entry.actorId !== bossId);
         this.restoreBossAnimation(state, tick * clientCyclesPerTick);
         return result;
       }
@@ -324,15 +331,21 @@ export const zulrahPresentation = (BaseScene) => ({
         if (!controller) return;
         const sample = sampleBossAnimation(state.encounter.state.bossAnimation, cycle);
         const clip = sample && controller.animationSet.attackClips?.[sample.clipId];
+        if (!clip) {
+          // Clear an active primary track only once: calling restorePrimaryAt(null)
+          // every frame resets tickRemainderMs to 0 and freezes idle (5070) above 50 FPS.
+          if (controller.primaryTrack) controller.restorePrimaryAt(null);
+          return;
+        }
         // restorePrimaryAt restores an animation track without priority arbitration; the
         // encounter has already serialized attacks, recovery, dive and surface.
-        controller.restorePrimaryAt(clip ? {
+        controller.restorePrimaryAt({
           clip,
           elapsedTicks: Math.floor(sample.elapsed),
           duration: sample.duration,
           delayClientTicks: 0,
           remainderMs: (sample.elapsed % 1) * 20, // CACHE: milliseconds per client cycle.
-        } : null);
+        });
       }
 
       resolveHiddenNpcModels(npcs, options) {
