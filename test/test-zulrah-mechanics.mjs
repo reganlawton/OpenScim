@@ -569,3 +569,117 @@ test("all inferno_visual events pass renderer schema with animations, projectile
   assert.ok(snakelingSpitFound, "Must emit snakeling egg spit projectile (1047)");
 });
 
+test("landing snakelings and toxic clouds emit no redundant floor spotanims (1047 or 1045)", () => {
+  const engine = newEngine(3);
+  engine.encounter.snakelingsEnabled = true;
+  engine.encounter.toxicCloudsEnabled = true;
+  let sawSnakelingProjectile = false;
+  let sawSnakelingSpawn = false;
+  let sawCloudProjectile = false;
+  let sawActiveCloud = false;
+  for (let t = 0; t < 160; t++) {
+    engine.advanceTick(engine.player().position);
+    const events = engine.getLastTickEvents().filter((e) => e.type === "inferno_visual");
+    for (const ev of events) {
+      if (ev.projectiles.some((p) => p.spotAnimId === 1047)) sawSnakelingProjectile = true;
+      if (ev.projectiles.some((p) => p.spotAnimId === 1045)) sawCloudProjectile = true;
+      assert.equal(
+        ev.graphics.some((g) => g.spotAnimId === 1047),
+        false,
+        `tick ${t}: snakeling egg 1047 must not spawn as a floor graphic on landing`,
+      );
+      assert.equal(
+        ev.graphics.some((g) => g.spotAnimId === 1045),
+        false,
+        `tick ${t}: venom orb 1045 must not spawn as a floor graphic on top of loc 11700`,
+      );
+    }
+    if (engine.worldState.getNpcs().some((n) => n.archetypeId === "snakeling")) sawSnakelingSpawn = true;
+    if (engine.encounter.activeClouds.length > 0) sawActiveCloud = true;
+  }
+  assert.equal(sawSnakelingProjectile, true);
+  assert.equal(sawSnakelingSpawn, true);
+  assert.equal(sawCloudProjectile, true);
+  assert.equal(sawActiveCloud, true);
+});
+
+test("snakelings do not lock facing on attack and use BFS routing around the U-shaped shrine", () => {
+  const engine = newEngine(1);
+  const encounter = engine.encounter;
+  const player = engine.player();
+  player.position = [32, 68]; // East arm of shrine.
+  const world = {
+    ...engine.worldState,
+    getPlayer: () => player,
+    getPlayers: () => [player],
+    getNpcs: () => [],
+    actors: new Map([["player", player]]),
+    occupancy: engine.worldState.occupancy,
+  };
+  const context = { tick: 10, world, random: () => 0.5, tickEvents: { emit: () => {} } };
+
+  // Melee snakeling on the west arm [24, 68]: direct east is water, so BFS must route south first.
+  const melee = snakelingNpc.createActor({
+    id: "bfs_snakeling",
+    kind: "npc",
+    role: "minion",
+    npcTypeId: zulrahNpcIds.snakelingMelee,
+    position: [24, 68],
+    previousPosition: [24, 68],
+    size: 1,
+    alive: true,
+    spawnTick: 1,
+    lifetimeTicks: 67,
+    vitals: { hp: 1, maxHp: 1 },
+    formulaStats: structuredClone(getMonsterFormulaStats(zulrahNpcIds.snakelingMelee)),
+    combat: { attackRange: 1, attackSpeed: 3, nextActionTick: 10, targetId: "player", lastAttackTick: null },
+  }, {});
+  const moves = encounter.moveNpc(melee, context);
+  assert.equal(moves.length, 1, "BFS must find a route around the shrine water from west arm to east arm");
+  assert.ok(moves[0].path[0][1] < 68, `snakeling at [24,68] must step south toward the bend, stepped to [${moves[0].path[0]}]`);
+
+  // Attacking must not set lockedFacing so the snakeling rotates naturally when following later.
+  melee.position = [32, 67];
+  const atk = encounter.definitions.tick(melee, context);
+  assert.equal(atk.npcAttacks?.length, 1);
+  assert.equal(melee.lockedFacing, undefined, "snakeling attack must not lock facing");
+
+  const magic = snakelingNpc.createActor({
+    id: "magic_snakeling",
+    kind: "npc",
+    role: "minion",
+    npcTypeId: zulrahNpcIds.snakelingMagic,
+    position: [32, 64],
+    previousPosition: [32, 64],
+    size: 1,
+    alive: true,
+    spawnTick: 1,
+    lifetimeTicks: 67,
+    vitals: { hp: 1, maxHp: 1 },
+    formulaStats: structuredClone(getMonsterFormulaStats(zulrahNpcIds.snakelingMagic)),
+    combat: { attackRange: 10, attackSpeed: 3, nextActionTick: 10, targetId: "player", lastAttackTick: null },
+  }, {});
+  const mAtk = encounter.definitions.tick(magic, context);
+  assert.equal(mAtk.npcAttacks?.length, 1);
+  assert.equal(magic.lockedFacing, undefined, "magic snakeling attack must not lock facing");
+});
+
+test("post-opener emerge starts first action 3 ticks after surfacing (matching recordings)", () => {
+  const engine = newEngine(1);
+  const boss = engine.worldState.getNpc("zulrah");
+  let emergedTick = null;
+  let firstActionTick = null;
+  for (let t = 0; t < 60; t++) {
+    const prevPhase = engine.encounter.phaseIndex;
+    engine.advanceTick(engine.player().position);
+    if (prevPhase === 0 && engine.encounter.phaseIndex === 1) {
+      emergedTick = engine.worldState.tick;
+    } else if (emergedTick !== null && firstActionTick === null && engine.encounter.phaseState === "attacking") {
+      firstActionTick = engine.worldState.tick;
+      break;
+    }
+  }
+  assert.ok(emergedTick !== null, "must transition to phase 2");
+  assert.equal(firstActionTick - emergedTick, 3, "first action after surfacing must fire 3 ticks after emerge starts");
+});
+

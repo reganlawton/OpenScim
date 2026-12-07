@@ -16,7 +16,7 @@ const presentation = environment.rendering.KV.find((entry) => entry.kind === "zu
 const scene = presentation.sceneBuilder({ cacheManager: cache, encounterRenderConfig: presentation.renderConfig });
 after(() => scene.dispose());
 const manager = scene.npcInstanceManager;
-for (const config of presentation.renderConfig.preloadNpcTypes.filter((entry) => entry.npcTypeId <= 2044)) {
+for (const config of presentation.renderConfig.preloadNpcTypes) {
   await manager.loadNpcType(config.npcTypeId, cache.getNpcModelLoader(), cache.getAnimationSystem(), config);
 }
 
@@ -30,15 +30,62 @@ function poseBoss(npcTypeId, clipId, startedTick, cycle) {
   return manager.instanceRegistry.get(scene.getNpcRenderInstanceId("zulrah"));
 }
 
-test("Zulrah's declared clips and durations match the real cached sequences on every form", () => {
+test("Zulrah's declared clips, death sequence, and durations match the real cached sequences on every form", () => {
   for (const typeId of [2042, 2043, 2044]) {
-    const clips = manager.typeRegistry.get(typeId).animationSet.attackClips;
+    const animSet = manager.typeRegistry.get(typeId).animationSet;
+    const clips = animSet.attackClips;
     for (const [name, definition] of Object.entries(zulrahAnimations)) {
       assert.equal(clips[name].seqId, definition.seqId);
       assert.equal(clips[name].frameLengths.reduce((sum, length) => sum + length, 0), definition.cycles);
       for (const id of clips[name].frameIds) assert.ok(cache.getAnimationSystem().loadFrame(id), `${typeId}/${name}: missing frame ${id}`);
     }
+    assert.equal(animSet.death.seqId, 5804);
+    for (const id of animSet.death.frameIds) assert.ok(cache.getAnimationSystem().loadFrame(id), `${typeId}/death: missing frame ${id}`);
   }
+});
+
+test("snakelings load their recorded idle, walk, spawn, attack and death sequences from cache", () => {
+  for (const typeId of [2045, 2046]) {
+    const animSet = manager.typeRegistry.get(typeId).animationSet;
+    assert.equal(animSet.idle.seqId, 1721);
+    assert.equal(animSet.walk.seqId, 2405);
+    assert.equal(animSet.spawn.seqId, 2413);
+    assert.equal(animSet.attackClips.attack.seqId, 1741);
+    assert.equal(animSet.attackClips.spawn.seqId, 2413);
+    if (typeId === 2046) assert.equal(animSet.attackClips.magicAttack.seqId, 1741);
+    assert.equal(animSet.death.seqId, 2408);
+    for (const clip of [animSet.idle, animSet.walk, animSet.spawn, animSet.attackClips.attack, animSet.death]) {
+      for (const id of clip.frameIds) assert.ok(cache.getAnimationSystem().loadFrame(id), `${typeId}/${clip.seqId}: missing frame ${id}`);
+    }
+  }
+});
+
+test("Zulrah idle animation (5070) advances smoothly at 60 FPS after an attack finishes instead of freezing", () => {
+  // Finish a shoot clip started at tick 10 (60 cycles = 2 ticks, done at tick 12).
+  poseBoss(2042, "shoot", 10, 355);
+  const instance = manager.instanceRegistry.get(scene.getNpcRenderInstanceId("zulrah"));
+  const state = {
+    currentTick: 12,
+    encounterOutcome: { phase: "active" },
+    npcs: [{ id: "zulrah", npcTypeId: 2042, position: [26, 65], previousPosition: [26, 65], facingAngle: 0, alive: true, size: 5 }],
+    encounter: { state: { bossAnimation: { clipId: "shoot", startedTick: 10 } } },
+  };
+  // Step 20 frames at 60 FPS (~16.67ms each = ~333ms = ~16 client cycles).
+  let initialPose = null;
+  let poseChanged = false;
+  for (let frame = 0; frame < 20; frame += 1) {
+    const interpTick = 12 + (frame * 16.67) / 600;
+    const triggers = scene.getEncounterAttackTriggers(state, interpTick);
+    assert.equal(triggers.some((t) => t.actorId === scene.getNpcRenderInstanceId("zulrah")), false);
+    manager.PA(16.67, 1, triggers);
+    if (frame === 1) initialPose = poseOf(instance);
+    if (frame > 1 && JSON.stringify(poseOf(instance)) !== JSON.stringify(initialPose)) {
+      poseChanged = true;
+    }
+  }
+  assert.equal(instance.animController.primaryTrack, null);
+  assert.ok(instance.animController.baseTrack.elapsedTicks >= 10, `expected idle elapsedTicks >= 10 at 60 FPS, got ${instance.animController.baseTrack.elapsedTicks}`);
+  assert.equal(poseChanged, true, "Zulrah idle pose (5070) must animate across 60 FPS frames");
 });
 
 test("both red slams actually move Magma's vertices and restore mid-attack after a form change or seek", () => {
